@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zubi PAT Zoom Fix</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; touch-action: none; }
+        canvas { display: block; background: #111; }
+        #toolbar {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 100px;
+            background: rgba(0, 0, 0, 0.9); display: flex; flex-wrap: wrap; 
+            justify-content: center; align-items: center; gap: 8px; border-top: 2px solid #444;
+            padding: 5px; box-sizing: border-box; z-index: 100;
+        }
+        .tool { font-size: 30px; cursor: pointer; user-select: none; padding: 5px; background: #222; border-radius: 5px; color: white; }
+        .tool.active { background: #555; border: 1px solid yellow; }
+        #msg { position: absolute; top: 10px; width: 100%; text-align: center; color: white; font-size: 18px; pointer-events: none; z-index: 10; }
+    </style>
+</head>
+<body>
+    <div id="msg">83 (Do) your level! Use 🔍 if it zooms.</div>
+    <div id="toolbar">
+        <div id="buildTools" style="display: flex; gap: 8px;">
+            <div class="tool" onclick="setTool('🟥', this)">🟥</div>
+            <div class="tool" onclick="setTool('🚩', this)">🚩</div>
+            <div class="tool" onclick="setTool('🚶', this)">🚶</div>
+            <div class="tool" onclick="resetZoom()" title="Zoom Out">🔍</div>
+            <div class="tool" id="playBtn" style="background: green;" onclick="startPlay()">▶️</div>
+        </div>
+        <div id="playTools" style="display: none; gap: 15px;">
+            <div class="tool" onpointerdown="move('left')" onpointerup="stop()">◀️</div>
+            <div class="tool" onpointerdown="move('up')" onpointerup="stop()">🔼</div>
+            <div class="tool" onpointerdown="move('down')" onpointerup="stop()">🔽</div>
+            <div class="tool" onpointerdown="move('right')" onpointerup="stop()">▶️</div>
+            <div class="tool" onclick="resetZoom()">🔍</div>
+        </div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight - 100;
+
+        let selectedItem = '🟥';
+        let gameMode = 'build';
+        const world = { tiles: [], props: [], actor: null };
+        const player = { x: 50, y: 50, w: 40, h: 40, sprite: "🚶", dx: 0, dy: 0, speed: 6 };
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playWowSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.2);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        // 🔍 RESET ZOOM FUNCTION
+        function resetZoom() {
+            document.querySelector('meta[name="viewport"]').setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
+            // Force browser to redraw at 100% scale
+            window.scrollTo(0, 0);
+        }
+
+        function setTool(item, el) {
+            selectedItem = item;
+            document.querySelectorAll('.tool').forEach(t => t.classList.remove('active'));
+            el.classList.add('active');
+        }
+
+        function startPlay() {
+            gameMode = 'play';
+            document.getElementById('msg').innerText = "50 (Go)! Reach 🚩";
+            document.getElementById('buildTools').style.display = 'none';
+            document.getElementById('playTools').style.display = 'flex';
+        }
+
+        function move(dir) {
+            if (dir === 'left') player.dx = -player.speed;
+            if (dir === 'right') player.dx = player.speed;
+            if (dir === 'up') player.dy = -player.speed;
+            if (dir === 'down') player.dy = player.speed;
+        }
+        function stop() { player.dx = 0; player.dy = 0; }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (gameMode !== 'build') return;
+            const x = e.clientX;
+            const y = e.clientY;
+            if (selectedItem === '🟥') world.tiles.push({ x: x-25, y: y-25 });
+            else if (selectedItem === '🚩') world.props.push({ x: x-20, y: y-20 });
+            else if (selectedItem === '🚶') { player.x = x-20; player.y = y-20; world.actor = true; }
+        });
+
+        function update() {
+            if (gameMode === 'play' && world.actor) {
+                player.x += player.dx;
+                player.y += player.dy;
+                world.props.forEach((p, i) => {
+                    if (Math.abs(player.x - p.x) < 35 && Math.abs(player.y - p.y) < 35) {
+                        playWowSound();
+                        document.getElementById('msg').innerText = "43 (Wow)! 92 (Finished)!";
+                        world.props.splice(i, 1);
+                    }
+                });
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.font = "40px Arial";
+            world.tiles.forEach(t => ctx.fillText("🟥", t.x, t.y + 30));
+            world.props.forEach(p => ctx.fillText("🚩", p.x, p.y + 30));
+            if (world.actor) ctx.fillText(player.sprite, player.x, player.y + 40);
+            update();
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
